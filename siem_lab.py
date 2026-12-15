@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import math
@@ -501,6 +502,25 @@ def render_report(events: Sequence[Event], alerts: Sequence[Alert]) -> str:
     return "\n".join(lines)
 
 
+def _output_hash(text: str) -> str:
+    """Hash the exact UTF-8 and final newline produced by atomic_write."""
+    return hashlib.sha256((text.rstrip() + "\n").encode("utf-8")).hexdigest()
+
+
+def verify_pair(alerts: Path, report: Path, manifest: Path) -> bool:
+    """Check a local pair against its completion record. This is not a signature."""
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        return (
+            isinstance(data, dict)
+            and data.get("state") == "complete"
+            and data.get("alerts_sha256") == hashlib.sha256(alerts.read_bytes()).hexdigest()
+            and data.get("report_sha256") == hashlib.sha256(report.read_bytes()).hexdigest()
+        )
+    except (OSError, ValueError):
+        return False
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -509,6 +529,7 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--rules", required=True, type=Path)
     analyze.add_argument("--alerts", required=True, type=Path)
     analyze.add_argument("--report", required=True, type=Path)
+    analyze.add_argument("--manifest", type=Path, help="optional JSON completion record for both outputs")
     analyze.add_argument("--fail-on-alert", action="store_true")
     return parser
 
@@ -524,11 +545,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError("alert and report outputs must be different files")
         if {alerts_path, report_path} & {input_path, rules_path}:
             raise ValueError("outputs must not overwrite input or rules files")
+        manifest = args.manifest.resolve() if args.manifest else None
+        if manifest in {input_path, rules_path, alerts_path, report_path}:
+            raise ValueError("manifest must be separate from inputs and both outputs")
+        outputs = [alerts_path, report_path]
+        if manifest is not None:
+            outputs.append(manifest)
+        # Reject impossible layouts before invalidating a previously valid pair.
+        for path in outputs:
+            if path.is_dir() or any(parent in outputs for parent in path.parents):
+                raise ValueError("an output file cannot also be an output directory")
         events = load_events(input_path)
         rules = load_rules(rules_path)
         alerts = analyze_events(events, rules)
-        atomic_write(alerts_path, render_alerts(alerts))
-        atomic_write(report_path, render_report(events, alerts))
+        alert_text = render_alerts(alerts)
+        report_text = render_report(events, alerts)
+        if manifest:
+            atomic_write(manifest, json.dumps({"state": "pending"}))
+        atomic_write(alerts_path, alert_text)
+        atomic_write(report_path, report_text)
+        if manifest:
+            atomic_write(manifest, json.dumps({
+                "state": "complete",
+                "alerts_sha256": _output_hash(alert_text),
+                "report_sha256": _output_hash(report_text),
+            }, sort_keys=True))
         print(
             json.dumps(
                 {

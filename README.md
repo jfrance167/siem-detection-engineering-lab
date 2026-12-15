@@ -90,6 +90,24 @@ The command exits `0` after successful analysis even when alerts are present.
 For automation, add `--fail-on-alert` to return exit code `1` when at least one
 alert is generated. Invalid input or configuration returns exit code `2`.
 
+### Verify an output pair
+
+Add `--manifest reports/pair.json` to the analysis command to track completion. Use a separate path for each of the three files and a single writer. The record moves from pending to complete only after both reports are written. A failed run can leave a partial pair. Check the record and both SHA-256 values before consuming them.
+
+```python
+from pathlib import Path
+from siem_lab import verify_pair
+
+if not verify_pair(
+    Path("reports/sample_alerts.jsonl"),
+    Path("reports/sample_incident_report.md"),
+    Path("reports/pair.json"),
+):
+    raise RuntimeError("Incomplete or mismatched reports")
+```
+
+Supply the same paths used for generation. The manifest detects inconsistency. It provides no proof of authorship. Existing commands without the flag keep their two-file behavior.
+
 ## Normalized event format
 
 Input is newline-delimited JSON. Every event uses exactly these fields:
