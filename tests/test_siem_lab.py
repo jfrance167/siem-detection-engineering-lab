@@ -324,6 +324,31 @@ class OutputTests(unittest.TestCase):
         self.assertIn("https://evil.example/path", raw_json)
         self.assertIn("\\n|`", raw_json)
 
+    def test_manifest_requires_both_successful_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            alerts, report, record = (Path(directory) / name for name in ("alerts", "report", "pair"))
+            args = ["analyze", str(ROOT / "samples/events.jsonl"), "--rules",
+                    str(ROOT / "rules/detections.json"), "--alerts", str(alerts),
+                    "--report", str(report), "--manifest", str(record)]
+            self.assertEqual(lab.main(args), 0)
+            self.assertTrue(lab.verify_pair(alerts, report, record))
+            write = lab.atomic_write
+
+            def fail_second(path, content):
+                if path == report.resolve():
+                    raise OSError("synthetic write error")
+                write(path, content)
+
+            with patch.object(lab, "atomic_write", side_effect=fail_second):
+                self.assertEqual(lab.main(args), 2)
+            self.assertEqual(json.loads(record.read_bytes())["state"], "pending")
+            self.assertFalse(lab.verify_pair(alerts, report, record))
+            self.assertEqual(lab.main(args), 0)
+            self.assertTrue(lab.verify_pair(alerts, report, record))
+            report.write_text("changed", encoding="utf-8")
+            self.assertFalse(lab.verify_pair(alerts, report, record))
+            self.assertEqual(lab.main([*args[:-1], str(alerts)]), 2)
+
     def test_cli_writes_both_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             alerts = Path(directory) / "alerts.jsonl"
