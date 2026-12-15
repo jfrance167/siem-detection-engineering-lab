@@ -21,6 +21,26 @@ The project is self-contained and uses only the Python standard library. It
 demonstrates detection-engineering fundamentals without requiring a paid SIEM
 or publishing sensitive host logs.
 
+## Project overview
+
+| Focus | Evidence | Scope |
+| --- | --- | --- |
+| Validate and correlate security events into explainable alerts | [Recorded validation](VALIDATION.md) · [Sample alerts](reports/sample_alerts.jsonl) · [Incident report](reports/sample_incident_report.md) | Offline analysis of normalized events in Python |
+
+### Workflow
+
+```mermaid
+flowchart LR
+    E["Normalized Windows, Linux, PowerShell, and firewall events"] --> V["Schema and rule validation"]
+    V --> C["Time-window correlation"]
+    C --> A["ATT&CK-mapped JSONL alerts"]
+    C --> R["Incident timeline and report"]
+    A --> H["Analyst review"]
+    R --> H
+```
+
+The dated validation record documents a 23-event synthetic scenario generating seven alerts. Production integration remains untested.
+
 ## Objective
 
 Demonstrate a repeatable SOC detection workflow:
