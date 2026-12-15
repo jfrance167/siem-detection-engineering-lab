@@ -548,6 +548,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         manifest = args.manifest.resolve() if args.manifest else None
         if manifest in {input_path, rules_path, alerts_path, report_path}:
             raise ValueError("manifest must be separate from inputs and both outputs")
+        outputs = [alerts_path, report_path]
+        if manifest is not None:
+            outputs.append(manifest)
+        # Reject impossible layouts before invalidating a previously valid pair.
+        for path in outputs:
+            if path.is_dir() or any(parent in outputs for parent in path.parents):
+                raise ValueError("an output file cannot also be an output directory")
         events = load_events(input_path)
         rules = load_rules(rules_path)
         alerts = analyze_events(events, rules)

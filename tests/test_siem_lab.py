@@ -349,6 +349,27 @@ class OutputTests(unittest.TestCase):
             self.assertFalse(lab.verify_pair(alerts, report, record))
             self.assertEqual(lab.main([*args[:-1], str(alerts)]), 2)
 
+    def test_overlapping_output_directories_leave_prior_reports_intact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            alerts = root / "alerts.jsonl"
+            alerts.write_bytes(b"prior alerts")
+            report = root / "report.md"
+            record = root / "manifest.json"
+            for report_path, manifest_path in (
+                (report, report / "pair.json"),
+                (record / "report.md", record),
+                (alerts / "report.md", record),
+            ):
+                with self.subTest(report=report_path, manifest=manifest_path):
+                    args = ["analyze", str(ROOT / "samples/events.jsonl"), "--rules",
+                            str(ROOT / "rules/detections.json"), "--alerts", str(alerts),
+                            "--report", str(report_path), "--manifest", str(manifest_path)]
+                    self.assertEqual(lab.main(args), 2)
+                    self.assertEqual(alerts.read_bytes(), b"prior alerts")
+                    self.assertFalse(record.exists())
+                    self.assertFalse(report.exists())
+
     def test_cli_writes_both_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             alerts = Path(directory) / "alerts.jsonl"

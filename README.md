@@ -78,7 +78,11 @@ Add `--manifest reports/pair.json` to the analysis command to track completion. 
 from pathlib import Path
 from siem_lab import verify_pair
 
-if not verify_pair(Path("alerts.jsonl"), Path("report.md"), Path("reports/pair.json")):
+if not verify_pair(
+    Path("reports/sample_alerts.jsonl"),
+    Path("reports/sample_incident_report.md"),
+    Path("reports/pair.json"),
+):
     raise RuntimeError("Incomplete or mismatched reports")
 ```
 
